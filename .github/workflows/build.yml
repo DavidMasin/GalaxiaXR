@@ -25,7 +25,6 @@ jobs:
     name: iOS app build
     runs-on: macos-15
     timeout-minutes: 30
-    if: ${{ hashFiles('project.yml') != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
