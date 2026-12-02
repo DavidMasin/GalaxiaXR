@@ -1,0 +1,4 @@
+module CAprilTag {
+    header "galaxia_apriltag.h"
+    export *
+}
