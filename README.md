@@ -22,6 +22,17 @@ Built for iPhone 17 Pro Max (works on any iPhone with ARKit; LiDAR models are mo
   exports a WPILib layout JSON with what the phone measured.
 - No tags? Place the field by hand at full size, or as a 1:20 **tabletop** model.
 
+**Real 3D robot models**
+- A built-in swerve bot (bumpers in alliance color, swerve modules, elevator, intake), sized to
+  your robot in Settings.
+- Import your team's CAD in **AdvantageScope's robot format**: a folder with `config.json`,
+  `model.glb` and `model_0.glb`, `model_1.glb`… for moving parts. The same folder works in both
+  apps. A single `.glb` works too.
+- Articulated components follow a robot-relative `Pose3d[]` topic, exactly like AdvantageScope
+  (`zeroedRotations` / `zeroedPosition` in the config).
+- In-app 90° turns and position offsets for models that import sideways, saved back to `config.json`.
+- The target ghost uses the same model, drawn see-through.
+
 **Robot vs. target**
 - Connects straight to the robot over NetworkTables 4 (no laptop needed), or to a simulator.
 - Solid robot at the actual pose, see-through "ghost" at the target pose, and a line between them
@@ -51,6 +62,7 @@ Built for iPhone 17 Pro Max (works on any iPhone with ARKit; LiDAR models are mo
 | Robot pose | `/AdvantageKit/RealOutputs/Odometry/Robot` | `struct:Pose2d`, `struct:Pose3d`, `double[]` |
 | Target pose | `/PathPlanner/targetPose` | same |
 | Planned path | `/PathPlanner/activePath` | `struct:Pose2d[]`, `double[]` |
+| Mechanism components | (off) | `struct:Pose3d[]` |
 | Alliance / mode | `/FMSInfo/IsRedAlliance`, `/FMSInfo/FMSControlData` | |
 
 Change any of them in **Settings → Data**. When connected, the picker lists every pose topic the
@@ -93,6 +105,30 @@ Every push is built and tested by GitHub Actions (see `.github/workflows/build.y
 Tips: tags 1–4 m away work best. If the field looks off, open the alignment details: an orange tag
 is one that doesn't match the layout (moved, or a different field version). Ignore it in Settings.
 
+## Adding your robot's 3D model
+
+1. Export your robot from CAD as binary glTF (`.glb`). AdvantageScope's docs have a step-by-step
+   guide (Onshape → glTF). Keep mechanisms that move as separate files.
+2. Put the files in one folder: `model.glb` for the robot without moving parts, `model_0.glb`,
+   `model_1.glb`… for moving parts, and an optional `config.json`:
+
+   ```json
+   {
+     "name": "Our 2026 robot",
+     "rotations": [{ "axis": "x", "degrees": 90 }, { "axis": "z", "degrees": 90 }],
+     "position": [0, 0, 0],
+     "components": [{ "zeroedRotations": [], "zeroedPosition": [0.25, 0, -0.3] }]
+   }
+   ```
+3. Send the folder to the phone (AirDrop or iCloud Drive) and pick it in
+   **Settings → Robot → 3D model → Import**. If it shows up sideways, use *Adjust orientation*.
+4. For moving parts, publish one robot-relative `Pose3d` per part, for example
+   `Logger.recordOutput("Mechanism/Components", new Pose3d[] { elevatorPose, armPose });`, and pick that
+   topic under **Settings → Data → Mechanism component poses**.
+
+Phones handle a few hundred thousand triangles comfortably. Simplify very detailed CAD before
+exporting. Compressed glTF (Draco/meshopt) isn't supported.
+
 ## How the alignment works
 
 For every frame the detector returns tag corners. `estimate_tag_pose` gives the tag's pose in the
@@ -118,7 +154,8 @@ Packages/GalaxiaKit/
   CAprilTag                AprilTag 3 C library (tag36h11 only) + a tiny C API
   AprilTagKit              Swift wrapper
   GalaxiaCore              NT4 client, MessagePack, WPILib struct decoding, field layouts,
-                           alignment solver, error tracking, recordings
+                           alignment solver, error tracking, recordings, glTF (.glb) loader,
+                           AdvantageScope robot config, built-in robot model
 project.yml                XcodeGen spec
 ```
 

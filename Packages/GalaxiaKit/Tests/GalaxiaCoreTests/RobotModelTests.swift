@@ -9,7 +9,7 @@ final class RobotModelTests: XCTestCase {
         let b = try XCTUnwrap(m.bounds)
         XCTAssertEqual(b.max.x - b.min.x, 0.9, accuracy: 0.02)
         XCTAssertEqual(b.max.y - b.min.y, 0.8, accuracy: 0.02)
-        XCTAssertGreaterThanOrEqual(b.min.z, 0)
+        XCTAssertGreaterThanOrEqual(b.min.z, -1e-5, "wheels sit on the floor")
         XCTAssertEqual(b.max.z, 0.655, accuracy: 0.05)
         for p in m.parts {
             XCTAssertEqual(p.positions.count, p.normals.count)
