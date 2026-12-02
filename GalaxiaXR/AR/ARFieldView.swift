@@ -6,7 +6,7 @@ import SwiftUI
 import simd
 
 struct ARFieldView: UIViewRepresentable {
-    @EnvironmentObject var model: AppModel
+    @ObservedObject var model: AppModel
 
     func makeCoordinator() -> ARController { ARController(model: model) }
 

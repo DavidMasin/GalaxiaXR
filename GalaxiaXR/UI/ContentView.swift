@@ -12,7 +12,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            ARFieldView()
+            ARFieldView(model: model)
                 .ignoresSafeArea()
 
             if let p = model.robotLabel, model.hud.hasActual, model.hud.hasTarget, let e = model.hud.error {

@@ -463,8 +463,9 @@ final class AppModel: ObservableObject {
     }
 
     func seekReplay(to t: Double) {
-        guard replay != nil else { return }
-        replay!.time = min(max(t, 0), replay!.duration)
+        guard var r = replay else { return }
+        r.time = min(max(t, 0), r.duration)
+        replay = r
         errorTracker.reset()
         applyReplayFrame()
     }
