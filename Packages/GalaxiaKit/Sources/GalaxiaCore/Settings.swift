@@ -70,6 +70,10 @@ public struct GalaxiaSettings: Codable, Equatable, Sendable {
     public var robotLength: Double = 0.84
     public var robotWidth: Double = 0.84
     public var robotHeight: Double = 0.5
+    /// "builtin" or the folder name of an imported model.
+    public var robotModelID: String = "builtin"
+    /// Robot-relative Pose3d[] that moves the model's articulated components (AdvantageScope style).
+    public var componentsTopic: String = ""
 
     // Topics
     public var actualTopic = "/AdvantageKit/RealOutputs/Odometry/Robot"
@@ -101,12 +105,12 @@ public struct GalaxiaSettings: Codable, Equatable, Sendable {
     }
 
     public var subscribedTopics: [String] {
-        ([actualTopic, targetTopic, pathTopic] + extraTopics.map(\.topic)).filter { !$0.isEmpty }
+        ([actualTopic, targetTopic, pathTopic, componentsTopic] + extraTopics.map(\.topic)).filter { !$0.isEmpty }
     }
 
     enum CodingKeys: String, CodingKey {
         case serverMode, teamNumber, address, port, layoutID, tagSizeMeters, ignoredTagIDs, maxTagDistance,
-             lidarRefinement, continuousAlignment, robotLength, robotWidth, robotHeight, actualTopic, targetTopic,
+             lidarRefinement, continuousAlignment, robotLength, robotWidth, robotHeight, robotModelID, componentsTopic, actualTopic, targetTopic,
              pathTopic, extraTopics, doubleArrayDegrees, tapTargetTopic, errorThreshold, headingThresholdDegrees,
              hapticsEnabled, trailSeconds, layers
     }
@@ -130,6 +134,8 @@ public struct GalaxiaSettings: Codable, Equatable, Sendable {
         robotLength = v(.robotLength, robotLength)
         robotWidth = v(.robotWidth, robotWidth)
         robotHeight = v(.robotHeight, robotHeight)
+        robotModelID = v(.robotModelID, robotModelID)
+        componentsTopic = v(.componentsTopic, componentsTopic)
         actualTopic = v(.actualTopic, actualTopic)
         targetTopic = v(.targetTopic, targetTopic)
         pathTopic = v(.pathTopic, pathTopic)

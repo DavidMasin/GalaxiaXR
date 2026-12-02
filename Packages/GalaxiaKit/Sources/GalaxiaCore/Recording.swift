@@ -4,6 +4,7 @@ public enum Channel {
     public static let actual = "actual"
     public static let target = "target"
     public static let path = "path"
+    public static let components = "components"
     public static func extra(_ topic: String) -> String { "extra:\(topic)" }
 }
 

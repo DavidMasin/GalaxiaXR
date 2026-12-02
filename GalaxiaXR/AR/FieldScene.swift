@@ -28,7 +28,7 @@ final class FieldScene {
 
     private var displayed: FieldTransform?
     private var layoutKey = ""
-    private var robotSize = SIMD3<Float>(repeating: 0)
+    private var robotAssetVersion = -1
     private var pathVersion = -1
     private var trailVersion = -1
     private var trailColorRed: Bool?
@@ -36,8 +36,8 @@ final class FieldScene {
     enum TagStatus: Equatable { case unseen, inView, inlier, outlier, ignored }
 
     init() {
-        robot = RobotEntity(length: 0.84, width: 0.84, height: 0.5, bumperColor: Palette.blueAlliance, ghost: false)
-        ghost = RobotEntity(length: 0.84, width: 0.84, height: 0.5, bumperColor: Palette.ghost, ghost: true)
+        robot = RobotEntity(bumperColor: Palette.neutral, ghost: false)
+        ghost = RobotEntity(bumperColor: Palette.ghost, ghost: true)
         trailLine = Polyline(thickness: 0.035, material: Materials.unlit(Palette.blueAlliance, opacity: 0.6), maxSegments: 400)
         anchor.addChild(fieldRoot)
         for e in [outlineRoot, gridRoot, tagsRoot, pathLine.root, trailLine.root, extrasRoot, ghost.root, robot.root,
@@ -153,12 +153,11 @@ final class FieldScene {
             }
         }
 
-        // Robot size and alliance color.
-        let size = SIMD3(Float(s.robotLength), Float(s.robotWidth), Float(s.robotHeight))
-        if size != robotSize {
-            robotSize = size
-            robot.rebuild(length: size.x, width: size.y, height: size.z)
-            ghost.rebuild(length: size.x, width: size.y, height: size.z)
+        // Robot model (built-in or imported) and alliance color.
+        if model.robotAssetVersion != robotAssetVersion, let asset = model.robotAsset {
+            robotAssetVersion = model.robotAssetVersion
+            robot.setModel(asset)
+            ghost.setModel(asset)
         }
         let red = model.isRedAlliance ?? false
         robot.setBumperColor(model.isRedAlliance == nil ? Palette.neutral : (red ? Palette.redAlliance : Palette.blueAlliance))
@@ -167,6 +166,7 @@ final class FieldScene {
         if let a = live.actual, layers.robot {
             robot.root.isEnabled = true
             robot.setPose(a)
+            robot.setComponents(live.components)
         } else {
             robot.root.isEnabled = false
         }
@@ -235,7 +235,7 @@ final class FieldScene {
 
         // Screen position for the floating error label above the robot.
         if let a = live.actual, let frame = arView.session.currentFrame {
-            let p = ft.arPoint(fromField: SIMD3(a.x, a.y, s.robotHeight + 0.25))
+            let p = ft.arPoint(fromField: SIMD3(a.x, a.y, a.z + model.robotTopZ + 0.25))
             let cam = frame.camera.transform.doubleMatrix
             let forward = -SIMD3(cam.columns.2.x, cam.columns.2.y, cam.columns.2.z)
             if simd_dot(p - cam.translation, forward) > 0.1, let sp = arView.project(SIMD3<Float>(p)) {

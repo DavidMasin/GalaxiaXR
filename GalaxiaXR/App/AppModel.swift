@@ -48,6 +48,7 @@ struct LiveData {
     var path: [Pose3d] = []
     var pathVersion = 0
     var extras: [String: [Pose3d]] = [:]
+    var components: [Pose3d] = []
     var trail: [(t: Double, p: SIMD3<Double>)] = []
     var trailVersion = 0
 
@@ -57,6 +58,7 @@ struct LiveData {
         path = []
         pathVersion += 1
         extras = [:]
+        components = []
         trail = []
         trailVersion += 1
     }
@@ -125,6 +127,12 @@ final class AppModel: ObservableObject {
     @Published var toast: String?
     @Published var isScreenRecording = false
     @Published var hasLiDAR = false
+    /// The robot model being drawn (built-in or imported), and a counter that changes when it does.
+    @Published private(set) var robotAsset: RobotModelAsset?
+    @Published private(set) var robotAssetVersion = 0
+    @Published private(set) var robotModels: [RobotModelInfo] = []
+    @Published private(set) var isLoadingModel = false
+    private var modelLoadToken = 0
 
     /// High-rate data read by the AR renderer every frame (not published to SwiftUI).
     var live = LiveData()
@@ -174,6 +182,8 @@ final class AppModel: ObservableObject {
         }
 
         refreshRecordings()
+        refreshRobotModels()
+        reloadRobotModel()
         reconnect()
         lastTick = Self.now()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.tick() }
@@ -202,6 +212,11 @@ final class AppModel: ObservableObject {
         decodeLock.lock(); decodeDegreesStorage = settings.doubleArrayDegrees; decodeLock.unlock()
         if old.layoutID != settings.layoutID {
             if let l = Self.loadLayout(id: settings.layoutID) { applyLayout(l) }
+        }
+        if old.robotModelID != settings.robotModelID ||
+            (settings.robotModelID == RobotModelStore.builtinID &&
+             (old.robotLength != settings.robotLength || old.robotWidth != settings.robotWidth || old.robotHeight != settings.robotHeight)) {
+            reloadRobotModel()
         }
         if old.serverHost != settings.serverHost || old.port != settings.port || old.subscribedTopics != settings.subscribedTopics {
             live.clear()
@@ -277,6 +292,7 @@ final class AppModel: ObservableObject {
         if topic.name == settings.actualTopic { ingest(Channel.actual, poses, now: now) }
         if topic.name == settings.targetTopic { ingest(Channel.target, poses, now: now) }
         if topic.name == settings.pathTopic { ingest(Channel.path, poses, now: now) }
+        if topic.name == settings.componentsTopic { ingest(Channel.components, poses, now: now) }
         if settings.extraTopics.contains(where: { $0.topic == topic.name }) {
             ingest(Channel.extra(topic.name), poses, now: now)
         }
@@ -300,6 +316,8 @@ final class AppModel: ObservableObject {
         case Channel.path:
             live.path = poses
             live.pathVersion += 1
+        case Channel.components:
+            live.components = poses
         default:
             if channel.hasPrefix("extra:") { live.extras[String(channel.dropFirst(6))] = poses }
         }
@@ -394,6 +412,7 @@ final class AppModel: ObservableObject {
         if let a = live.actual { recorder.record(Channel.actual, [a], now: now) }
         if let t = live.target { recorder.record(Channel.target, [t], now: now) }
         if !live.path.isEmpty { recorder.record(Channel.path, live.path, now: now) }
+        if !live.components.isEmpty { recorder.record(Channel.components, live.components, now: now) }
         isRecording = true
     }
 
@@ -478,6 +497,7 @@ final class AppModel: ObservableObject {
         let t = r.time
         live.actual = index.poses(Channel.actual, at: t)?.first
         live.target = index.poses(Channel.target, at: t)?.first
+        live.components = index.poses(Channel.components, at: t) ?? []
         let path = index.poses(Channel.path, at: t) ?? []
         if path != live.path { live.path = path; live.pathVersion += 1 }
         for ch in index.channels where ch.hasPrefix("extra:") {
@@ -565,6 +585,72 @@ final class AppModel: ObservableObject {
         if let p, let old = robotLabel, abs(p.x - old.x) < 2, abs(p.y - old.y) < 2 { return }
         if p == nil && robotLabel == nil { return }
         robotLabel = p
+    }
+
+    // MARK: Robot models
+
+    func refreshRobotModels() {
+        robotModels = RobotModelStore.list()
+    }
+
+    func reloadRobotModel() {
+        modelLoadToken += 1
+        let token = modelLoadToken
+        let s = settings
+        if s.robotModelID == RobotModelStore.builtinID || !RobotModelStore.exists(s.robotModelID) {
+            robotAsset = RobotModelStore.builtin(length: s.robotLength, width: s.robotWidth, height: s.robotHeight)
+            robotAssetVersion += 1
+            isLoadingModel = false
+            return
+        }
+        isLoadingModel = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try RobotModelStore.load(id: s.robotModelID) }
+            DispatchQueue.main.async {
+                guard token == self.modelLoadToken else { return }
+                self.isLoadingModel = false
+                switch result {
+                case .success(let asset):
+                    self.robotAsset = asset
+                    self.showToast("Loaded \(asset.config.name) (\(asset.triangleCount.formatted()) triangles)")
+                case .failure(let error):
+                    self.robotAsset = RobotModelStore.builtin(length: s.robotLength, width: s.robotWidth, height: s.robotHeight)
+                    self.showToast("Couldn't load the robot model: \(error.localizedDescription)")
+                }
+                self.robotAssetVersion += 1
+            }
+        }
+    }
+
+    func importRobotModel(from url: URL) {
+        do {
+            let id = try RobotModelStore.importItem(at: url)
+            refreshRobotModels()
+            settings.robotModelID = id
+            if settings.robotModelID == id { reloadRobotModel() }
+        } catch {
+            showToast("Couldn't import: \(error.localizedDescription)")
+        }
+    }
+
+    func deleteRobotModel(_ id: String) {
+        RobotModelStore.delete(id: id)
+        if settings.robotModelID == id { settings.robotModelID = RobotModelStore.builtinID }
+        refreshRobotModels()
+    }
+
+    func updateRobotModelConfig(_ id: String, _ change: (inout RobotModelConfig) -> Void) {
+        var config = RobotModelStore.config(id: id)
+        change(&config)
+        RobotModelStore.save(config: config, id: id)
+        refreshRobotModels()
+        if settings.robotModelID == id { reloadRobotModel() }
+    }
+
+    /// Top of the robot model, for placing the floating label.
+    var robotTopZ: Double {
+        if let z = robotAsset?.base.bounds?.max.z { return Double(z) }
+        return settings.robotHeight
     }
 
     // MARK: Toasts

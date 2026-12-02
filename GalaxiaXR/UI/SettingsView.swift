@@ -92,6 +92,9 @@ struct SettingsView: View {
             NavigationLink { TopicPicker(title: "Planned path", selection: $model.settings.pathTopic) } label: {
                 TopicRow(title: "Planned path", topic: model.settings.pathTopic)
             }
+            NavigationLink { TopicPicker(title: "Component poses", selection: $model.settings.componentsTopic) } label: {
+                TopicRow(title: "Mechanism component poses", topic: model.settings.componentsTopic)
+            }
             NavigationLink { ExtraTopicsView() } label: {
                 HStack {
                     Text("Extra topics")
@@ -163,10 +166,24 @@ struct SettingsView: View {
     }
 
     private var robotSection: some View {
-        Section("Robot size (with bumpers)") {
-            InchStepper(title: "Length", meters: $model.settings.robotLength)
-            InchStepper(title: "Width", meters: $model.settings.robotWidth)
-            InchStepper(title: "Height", meters: $model.settings.robotHeight)
+        Section {
+            NavigationLink { RobotModelsView() } label: {
+                HStack {
+                    Text("3D model")
+                    Spacer()
+                    Text(model.settings.robotModelID == RobotModelStore.builtinID ? "Built-in" : (model.robotAsset?.config.name ?? model.settings.robotModelID))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if model.settings.robotModelID == RobotModelStore.builtinID {
+                InchStepper(title: "Length", meters: $model.settings.robotLength)
+                InchStepper(title: "Width", meters: $model.settings.robotWidth)
+                InchStepper(title: "Height", meters: $model.settings.robotHeight)
+            }
+        } header: {
+            Text("Robot")
+        } footer: {
+            Text("Use the built-in swerve bot sized to your robot (with bumpers), or import your team's model in AdvantageScope's format.")
         }
     }
 

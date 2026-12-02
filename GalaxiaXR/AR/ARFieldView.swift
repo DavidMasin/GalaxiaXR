@@ -46,7 +46,7 @@ final class ARController: NSObject, ARSessionDelegate {
 
         let config = ARWorldTrackingConfiguration()
         config.planeDetection = [.horizontal]
-        config.environmentTexturing = .none
+        config.environmentTexturing = .automatic
         // Prefer the sharpest 4:3 video format (the tag solve is more precise with more pixels).
         if let best = ARWorldTrackingConfiguration.supportedVideoFormats
             .filter({ abs($0.imageResolution.width / $0.imageResolution.height - 4.0 / 3.0) < 0.01 && $0.framesPerSecond >= 30 })

@@ -85,69 +85,69 @@ final class Polyline {
     }
 }
 
-/// A simple robot: bumpers, a frame plate, a see-through body and a heading arrow.
-/// Built in the robot frame (x forward, y left, z up), meters.
+/// The robot drawn on the field: the built-in model or an imported AdvantageScope-style model,
+/// with articulated components. Lives in the robot frame (x forward, y left, z up).
 final class RobotEntity {
     let root = Entity()
-    private var bumpers: [ModelEntity] = []
-    private var others: [ModelEntity] = []
     let ghost: Bool
+    private var built: ModelBuilder.Built?
+    private var componentRoots: [Entity] = []
+    private var asset: RobotModelAsset?
     private(set) var bumperColor: UIColor
+    private var lastComponentCount = -1
 
-    init(length: Float, width: Float, height: Float, bumperColor: UIColor, ghost: Bool) {
+    init(bumperColor: UIColor, ghost: Bool) {
         self.ghost = ghost
         self.bumperColor = bumperColor
-        build(length: length, width: width, height: height)
     }
 
-    func rebuild(length: Float, width: Float, height: Float) {
+    private var style: ModelBuilder.Style {
+        ghost ? .ghost(Palette.ghost) : .solid(bumperColor: bumperColor)
+    }
+
+    func setModel(_ asset: RobotModelAsset) {
         for c in Array(root.children) { c.removeFromParent() }
-        bumpers = []
-        others = []
-        build(length: length, width: width, height: height)
-    }
-
-    private func bumperMaterial() -> any RealityKit.Material {
-        ghost ? Materials.unlit(Palette.ghost, opacity: 0.55) : Materials.solid(bumperColor)
+        self.asset = asset
+        let b = ModelBuilder.build(asset.base, style: style)
+        root.addChild(b.root)
+        built = b
+        componentRoots = asset.components.map { comp in
+            let holder = Entity()
+            holder.addChild(ModelBuilder.build(comp, style: style).root)
+            root.addChild(holder)
+            return holder
+        }
+        lastComponentCount = -1
+        setComponents([])
     }
 
     func setBumperColor(_ c: UIColor) {
         guard !ghost, c != bumperColor else { return }
         bumperColor = c
-        for b in bumpers { b.model?.materials = [bumperMaterial()] }
-    }
-
-    private func build(length L: Float, width W: Float, height H: Float) {
-        let t: Float = 0.08, bh: Float = 0.12, bz: Float = 0.02 + bh / 2
-        func box(_ size: SIMD3<Float>, _ pos: SIMD3<Float>, _ m: any RealityKit.Material) -> ModelEntity {
-            let e = ModelEntity(mesh: .generateBox(size: size, cornerRadius: min(size.x, size.y, size.z) * 0.2), materials: [m])
-            e.position = pos
-            root.addChild(e)
-            return e
-        }
-        let bm = bumperMaterial()
-        bumpers = [
-            box(SIMD3(t, W, bh), SIMD3(L / 2 - t / 2, 0, bz), bm),
-            box(SIMD3(t, W, bh), SIMD3(-L / 2 + t / 2, 0, bz), bm),
-            box(SIMD3(L - 2 * t, t, bh), SIMD3(0, W / 2 - t / 2, bz), bm),
-            box(SIMD3(L - 2 * t, t, bh), SIMD3(0, -W / 2 + t / 2, bz), bm),
-        ]
-        let plate: any RealityKit.Material = ghost ? Materials.unlit(Palette.ghost, opacity: 0.18) : Materials.solid(UIColor(white: 0.22, alpha: 1))
-        others.append(box(SIMD3(L - 2 * t, W - 2 * t, 0.02), SIMD3(0, 0, 0.13), plate))
-        let bodyH = max(H - 0.15, 0.05)
-        let body: any RealityKit.Material = ghost ? Materials.unlit(Palette.ghost, opacity: 0.12) : Materials.unlit(UIColor(white: 0.85, alpha: 1), opacity: 0.18)
-        others.append(box(SIMD3(L - 0.22, W - 0.22, bodyH), SIMD3(0, 0, 0.15 + bodyH / 2), body))
-        // Heading arrow on top of the plate.
-        let arrow: any RealityKit.Material = ghost ? Materials.unlit(Palette.ghost, opacity: 0.9) : Materials.unlit(.white)
-        others.append(box(SIMD3(L * 0.4, 0.05, 0.02), SIMD3(L * 0.1, 0, 0.16), arrow))
-        let head = box(SIMD3(0.12, 0.12, 0.02), SIMD3(L * 0.3, 0, 0.16), arrow)
-        head.orientation = simd_quatf(angle: .pi / 4, axis: SIMD3(0, 0, 1))
-        others.append(head)
+        for b in built?.bumpers ?? [] { b.model?.materials = [Materials.solid(c)] }
     }
 
     func setPose(_ p: Pose3d) {
         root.position = p.position
         root.orientation = p.orientation
+    }
+
+    /// Robot-relative component poses. With none, components sit in their default spots.
+    func setComponents(_ poses: [Pose3d]) {
+        guard let asset else { return }
+        if poses.isEmpty {
+            guard lastComponentCount != 0 else { return }
+            lastComponentCount = 0
+            let m = asset.config.baseTransform.floatMatrix
+            for c in componentRoots { c.transform = Transform(matrix: m) }
+            return
+        }
+        lastComponentCount = poses.count
+        for (i, c) in componentRoots.enumerated() {
+            let zeroed = asset.config.zeroedTransform(component: i)
+            let pose = i < poses.count ? poses[i].matrix : asset.config.baseTransform * zeroed.inverse
+            c.transform = Transform(matrix: (pose * zeroed).floatMatrix)
+        }
     }
 }
 
