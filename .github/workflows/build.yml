@@ -46,3 +46,44 @@ jobs:
           path: |
             GalaxiaXR.xcodeproj
             build.log
+
+  ipa:
+    name: Unsigned IPA (download for sideloading)
+    runs-on: macos-15
+    timeout-minutes: 30
+    needs: core-tests
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build Release for iPhone (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project GalaxiaXR.xcodeproj -scheme GalaxiaXR \
+            -destination 'generic/platform=iOS' -configuration Release \
+            SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | grep -E "error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/GalaxiaXR.app Payload/
+          zip -qry GalaxiaXR.ipa Payload
+          ls -lh GalaxiaXR.ipa
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GalaxiaXR-ipa
+          path: GalaxiaXR.ipa
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest GalaxiaXR.ipa --target "$GITHUB_SHA" --title "Latest build" \
+            --notes "Unsigned build of $(git rev-parse --short HEAD). Install it with Sideloadly or AltStore (they sign it with your Apple ID), or build from source with Xcode. See the README."

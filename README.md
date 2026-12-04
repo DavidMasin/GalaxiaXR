@@ -75,9 +75,27 @@ Logger.recordOutput("Odometry/Robot", drive.getPose());
 Logger.recordOutput("Drive/TargetPose", targetPose); // then pick this topic in the app
 ```
 
-## Build and run
+## Install on your iPhone
 
-You need a Mac with Xcode 16 or newer and an Apple ID (a free one works for your own phone).
+Apple only lets apps onto an iPhone if they're signed, so there are three ways in. All of them
+work with a free Apple ID (free signing expires after 7 days; just reinstall).
+
+### Option A: no Mac, using Windows or a Mac (Sideloadly)
+
+1. Download **GalaxiaXR.ipa** from the [latest release](https://github.com/DavidMasin/GalaxiaXR/releases/tag/latest).
+   GitHub builds it automatically on every change.
+2. Install [Sideloadly](https://sideloadly.io) on your computer (on Windows also install iTunes and
+   iCloud from apple.com, not the Microsoft Store).
+3. Plug the iPhone in with a cable, tap **Trust** on the phone.
+4. Drag the .ipa into Sideloadly, enter your Apple ID, press **Start**.
+5. On the iPhone: Settings → General → VPN & Device Management → your Apple ID → **Trust**.
+6. Turn on Developer Mode if iOS asks (Settings → Privacy & Security → Developer Mode), restart.
+
+AltStore works the same way if you prefer it.
+
+### Option B: build it yourself on a Mac (Xcode)
+
+You need Xcode 16 or newer.
 
 ```sh
 brew install xcodegen
@@ -87,12 +105,17 @@ xcodegen generate
 open GalaxiaXR.xcodeproj
 ```
 
-In Xcode: select the **GalaxiaXR** target → *Signing & Capabilities* → pick your team. Plug in the
-iPhone, select it as the run destination and press Run. The first time, allow the developer
-certificate on the phone (Settings → General → VPN & Device Management) and turn on Developer Mode
-if iOS asks.
+In Xcode: Settings → Accounts → add your Apple ID. Then select the **GalaxiaXR** target →
+*Signing & Capabilities* → pick your team (Personal Team is fine). If it complains the bundle id is
+taken, change it to something unique like `com.yourname.galaxiaxr`. Plug in the iPhone, pick it as
+the run destination, press Run. Then do steps 5 and 6 above.
 
-Every push is built and tested by GitHub Actions (see `.github/workflows/build.yml`).
+### Option C: TestFlight (for the whole team)
+
+With a paid Apple Developer account ($99/year) you can archive in Xcode and upload to TestFlight,
+then everyone on the team installs it from the TestFlight app and it doesn't expire after 7 days.
+
+Every push is also built and tested by GitHub Actions (see `.github/workflows/build.yml`).
 
 ## Using it at the field
 
